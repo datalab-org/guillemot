@@ -648,11 +648,15 @@ def run_topas_refinement_remote(
     finally:
         shutil.rmtree(staging_dir, ignore_errors=True)
 
-    # (c) run TOPAS in that directory, streaming its output to the terminal
+    # (c) run TOPAS in that directory, streaming its output to the terminal. The .inp is
+    # named by its full remote path: TOPAS 7 looks for a bare filename in the current
+    # directory, but newer versions look in the folder holding tc.exe instead and fail
+    # with "Cannot open file".
+    remote_inp = f"{remote_run_dir}\\{local_inp.name}"
     print(f"▶ running TOPAS on {config.host} in {remote_run_dir}", flush=True)
     run_returncode, run_stdout, run_stderr = _ssh(
         config,
-        f'cd /d "{remote_run_dir}" && "{config.topas_exe}" "{local_inp.name}"',
+        f'cd /d "{remote_run_dir}" && "{config.topas_exe}" "{remote_inp}"',
         timeout_s=timeout_s,
         echo=True,
     )

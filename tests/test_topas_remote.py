@@ -65,13 +65,20 @@ if inner.startswith("if not exist"):
     sys.exit(0)
 
 if inner.startswith("cd /d"):
-    run_dir, exe, inp = re.findall(r'"([^"]+)"', inner)
+    run_dir, exe, inp_path = re.findall(r'"([^"]+)"', inner)
     assert exe == os.environ["EXPECTED_EXE"], f"unexpected exe {exe}"
-    assert "\\\\" not in inp and "/" not in inp, f"inp should be a bare name: {inp}"
+    # Like newer TOPAS versions, do not look for the .inp in the current directory: it
+    # is only found when named by its full path, and that must be inside the run dir.
+    folder, _, inp = inp_path.rpartition("\\\\")
+    if folder != run_dir or "/" in inp:
+        print(" Cannot open file", inp_path if folder else "c:\\\\topas\\\\" + inp)
+        print("Abnormal program termination.")
+        sys.exit(0)
     local_dir = to_local(run_dir)
     os.chdir(local_dir)
 
     time.sleep(float(os.environ.get("FAKE_TOPAS_SLEEP", "0")))
+    print("TOPAS stub: input path", inp_path)
     print("TOPAS stub: refining", inp)
     print("Rwp  4.21")
 
@@ -239,6 +246,15 @@ def test_run_remote_success(remote):
     # the run directory is a single component below the workspace
     assert (remote / result.run_id).is_dir()
     assert result.remote_run_dir == f"{REMOTE_WORKSPACE}\\{result.run_id}"
+
+
+def test_inp_is_named_by_its_full_remote_path(remote):
+    """A bare .inp name is looked up beside tc.exe by newer TOPAS versions, not in the
+    run directory, so TOPAS is handed the full path of the uploaded .inp."""
+    result = run_topas_refinement_remote("run_dir/KD1.inp", timeout_s=60)
+
+    assert f"TOPAS stub: input path {result.remote_run_dir}\\KD1.inp" in result.stdout
+    assert "Cannot open file" not in result.stdout
 
 
 def test_results_land_in_the_session_directory(remote):
